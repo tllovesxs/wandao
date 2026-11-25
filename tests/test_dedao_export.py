@@ -1,0 +1,64 @@
+import tempfile
+import unittest
+import contextlib
+import io
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+from plugins.dedao.backend import export_dedao
+
+
+class DedaoExportTests(unittest.TestCase):
+    def test_login_action_prints_a_valid_wandao_result(self) -> None:
+        expected = {"kind": "wandao.result", "schemaVersion": 1, "provider": "dedao-export", "mode": "login", "authenticated": True}
+        output = io.StringIO()
+        with patch.object(export_dedao, "login", return_value=expected), contextlib.redirect_stdout(output):
+            result = export_dedao.main(["--login"])
+
+        self.assertEqual(result, 0)
+        self.assertEqual(json.loads(output.getvalue()), expected)
+
+    def test_collects_owned_and_subscribed_knowledge_with_nested_directory_paths(self) -> None:
+        responses = [
+            [{"id": 1001, "id_alias": "owned", "name": "我的知识库", "root_dir": {"id": "root-owned"}}],
+            {"list": [{"id": 2001, "id_alias": "subscribed", "name": "订阅知识库", "root_dir": {"id": "root-subscribed"}}], "has_more": False},
+            {"directories": [{"id": "nested", "name": "子目录", "type": "DEFAULT"}], "resources": [{"resource_type": "NOTE", "resource_note_meta_data": {"note_id": "note-1", "title": "根笔记"}}], "has_next": False},
+            {"directories": None, "resources": [{"resource_type": "NOTE", "resource_note_meta_data": {"note_id": "note-2", "title": "子笔记"}}], "has_next": False},
+            {"directories": None, "resources": [{"resource_type": "NOTE", "resource_note_meta_data": {"note_id": "note-3", "title": "订阅笔记"}}], "has_next": False},
+        ]
+        with patch.object(export_dedao, "request_json", side_effect=responses):
+            nodes, records = export_dedao.collect_tree("Bearer test", object())
+
+        self.assertEqual(len(records), 3)
+        self.assertEqual(records["item:owned:note-2"]["path"], ("我的知识库", "子目录"))
+        self.assertEqual(records["item:subscribed:note-3"]["path"], ("订阅知识库",))
+        selected = export_dedao.selected_items(nodes, records, ["topic:owned"])
+        self.assertEqual([record["id"] for record in selected], ["note-1", "note-2"])
+
+    def test_exports_markdown_and_localizes_an_attachment(self) -> None:
+        record = {
+            "id": "note-1",
+            "title": "含图片的笔记",
+            "path": ("我的知识库", "子目录"),
+            "resource": {"resource_type": "NOTE"},
+            "meta": {"note_id": "note-1"},
+        }
+        detail = {
+            "note": {"title": "含图片的笔记", "content": "正文 ![图](https://static.umiwi.com/note/image.png)", "note_type": "plain_text"},
+            "attachments": [{"type": "image", "url": "https://static.umiwi.com/note/image.png", "title": "图"}],
+        }
+        resource_failures = []
+        with tempfile.TemporaryDirectory() as temporary:
+            with patch.object(export_dedao, "request_json", return_value=detail), patch.object(export_dedao, "download_asset") as download:
+                path = export_dedao.export_item("Bearer test", record, Path(temporary), resource_failures)
+
+            body = path.read_text(encoding="utf-8")
+            self.assertIn("source: \"得到大脑\"", body)
+            self.assertIn("![图](assets/", body)
+            self.assertEqual(download.call_count, 1)
+            self.assertEqual(resource_failures, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

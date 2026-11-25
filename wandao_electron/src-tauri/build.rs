@@ -11,6 +11,7 @@ const PACKAGED_SOURCE_ROOTS: &[&str] = &["../../plugins", "../../providers", "..
 const BUNDLED_PLUGIN_IDS: &[&str] = &[
     "aliyun_thoughts",
     "csdn",
+    "dedao",
     "dingtalk",
     "feishu",
     "google-docs",

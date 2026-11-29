@@ -10,6 +10,8 @@ if str(_REPO_ROOT) not in _sys.path:
     _sys.path.insert(0, str(_REPO_ROOT))
 
 import argparse
+from collections import Counter
+import hashlib
 import json
 import mimetypes
 import os
@@ -274,8 +276,25 @@ def normalized_asset_path(value: str) -> str:
 
 
 def asset_local_name(value: str) -> str:
-    name = Path(normalized_asset_path(value)).name
-    return sanitize_filename(name or "resource")
+    normalized = normalized_asset_path(value)
+    name = sanitize_filename(Path(normalized).name or "resource")
+    path_hash = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:12]
+    return f"{path_hash}-{name}"
+
+
+def asset_link_replacements(asset_paths: Iterable[str]) -> dict[str, str]:
+    normalized_paths = [normalized_asset_path(value) for value in asset_paths]
+    basename_counts = Counter(Path(value).name for value in normalized_paths if value)
+    replacements: dict[str, str] = {}
+    for normalized in normalized_paths:
+        if not normalized:
+            continue
+        relative = (Path("assets") / asset_local_name(normalized)).as_posix()
+        replacements[normalized] = relative
+        basename = Path(normalized).name
+        if basename_counts[basename] == 1:
+            replacements[basename] = relative
+    return replacements
 
 
 def rewrite_resource_links(markdown: str, replacements: dict[str, str]) -> str:
@@ -326,17 +345,20 @@ def export(args: argparse.Namespace) -> dict[str, Any]:
                 target = target.with_name(f"{target.stem}-{document.document_id}{target.suffix}")
             used_paths.add(target)
             assets_dir = target.parent / "assets"
-            replacements: dict[str, str] = {}
-            for asset_path in api.assets(document.document_id):
+            asset_paths = api.assets(document.document_id)
+            replacements = asset_link_replacements(asset_paths)
+            for asset_path in asset_paths:
                 check_stopped(args)
-                local_name = asset_local_name(asset_path)
+                normalized = normalized_asset_path(asset_path)
+                relative = replacements.get(normalized)
+                if not relative:
+                    resource_failures.append({"documentId": document.document_id, "path": asset_path, "message": "资源路径无效，未能生成安全的本地文件名。"})
+                    continue
                 try:
                     data = api.resource(asset_path)
                     assets_dir.mkdir(parents=True, exist_ok=True)
+                    local_name = Path(relative).name
                     (assets_dir / local_name).write_bytes(data)
-                    relative = (Path("assets") / local_name).as_posix()
-                    replacements[normalized_asset_path(asset_path)] = relative
-                    replacements[Path(normalized_asset_path(asset_path)).name] = relative
                 except (SiyuanError, OSError) as exc:
                     resource_failures.append({"documentId": document.document_id, "path": asset_path, "message": str(exc)})
             markdown = rewrite_resource_links(markdown, replacements)

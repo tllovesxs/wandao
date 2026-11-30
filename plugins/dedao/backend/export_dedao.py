@@ -40,6 +40,13 @@ def token_file() -> Path:
     return state_dir() / "session.json"
 
 
+def resolve_output_path(value: str | Path) -> Path:
+    output = Path(value).expanduser()
+    if not output.is_absolute():
+        output = default_data_dir() / output
+    return output.resolve()
+
+
 def read_token() -> str:
     try:
         token = json.loads(token_file().read_text(encoding="utf-8"))["token"]
@@ -478,7 +485,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.export:
             raise ExportError("请指定读取目录或导出。")
         selected = selected_items(nodes, records, args.doc_id)
-        root = Path(args.output).expanduser().resolve()
+        root = resolve_output_path(args.output)
         root.mkdir(parents=True, exist_ok=True)
         failures: list[dict[str, Any]] = []
         resource_failures: list[dict[str, Any]] = []

@@ -3,6 +3,7 @@ import unittest
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 from unittest.mock import patch
 
@@ -10,6 +11,23 @@ from plugins.dedao.backend import export_dedao
 
 
 class DedaoExportTests(unittest.TestCase):
+    def test_default_export_writes_report_to_plugin_data_directory(self) -> None:
+        output = io.StringIO()
+        nodes = [{"nodeId": "topic:test", "parentNodeId": None}]
+        with tempfile.TemporaryDirectory() as temporary:
+            data_dir = Path(temporary).resolve()
+            with (
+                patch.dict(os.environ, {"WANDAO_PLUGIN_DATA_DIR": str(data_dir)}),
+                patch.object(export_dedao, "read_token", return_value="Bearer test"),
+                patch.object(export_dedao, "collect_tree", return_value=(nodes, {})),
+                contextlib.redirect_stdout(output),
+            ):
+                result = export_dedao.main(["--export", "--doc-id", "topic:test"])
+
+            report = data_dir / "exports" / "dedao" / "00-导出报告.json"
+            self.assertEqual(result, 0)
+            self.assertEqual(json.loads(report.read_text(encoding="utf-8")), json.loads(output.getvalue()))
+
     def test_login_action_prints_a_valid_wandao_result(self) -> None:
         expected = {"kind": "wandao.result", "schemaVersion": 1, "provider": "dedao-export", "mode": "login", "authenticated": True}
         output = io.StringIO()

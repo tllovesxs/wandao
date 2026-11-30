@@ -100,6 +100,33 @@ class DedaoExportTests(unittest.TestCase):
         self.assertIn("- 条目", markdown)
         self.assertEqual(export_dedao.markdown_image_urls(markdown), ["https://static.umiwi.com/image.png"])
 
+    def test_sanitizes_zhihu_tracking_and_auth_parameters(self) -> None:
+        url = "https://zhida.zhihu.com/search?content_id=123&content_type=Article&q=长文本&zd_token=secret-token&zhida_source=entity"
+
+        sanitized = export_dedao.sanitize_markdown_urls(f"[文章]({url})")
+
+        self.assertEqual(sanitized, "[文章](https://zhida.zhihu.com/search?content_id=123&content_type=Article)")
+        self.assertNotIn("secret-token", sanitized)
+        self.assertNotIn("长文本", sanitized)
+
+    def test_export_removes_auth_tokens_from_note_links(self) -> None:
+        record = {
+            "id": "note-3",
+            "title": "含外链的笔记",
+            "path": ("我的知识库",),
+            "resource": {"resource_type": "NOTE"},
+            "meta": {"note_id": "note-3"},
+        }
+        private_url = "https://example.com/page?token=secret-token"
+        detail = {"note": {"title": "含外链的笔记", "content": f"参考资料：{private_url}", "note_type": "plain_text"}}
+        with tempfile.TemporaryDirectory() as temporary:
+            with patch.object(export_dedao, "request_json", return_value=detail):
+                path = export_dedao.export_item("Bearer test", record, Path(temporary), [])
+
+            body = path.read_text(encoding="utf-8")
+            self.assertIn("https://example.com/page", body)
+            self.assertNotIn("secret-token", body)
+
     def test_export_downloads_images_embedded_in_structured_content(self) -> None:
         record = {
             "id": "note-2",

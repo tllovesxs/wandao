@@ -398,6 +398,26 @@ def render_json_content(value: Any) -> str:
     return "\n\n".join(part for part in (render_block(node) for node in content) if part).strip()
 
 
+def sanitize_markdown_urls(markdown: str) -> str:
+    url_pattern = re.compile(r"https?://[^\s<>\"')\]]+")
+    secret_parameters = {"access_token", "auth", "authorization", "token", "zd_token"}
+
+    def clean(match: re.Match[str]) -> str:
+        url = match.group(0)
+        try:
+            parsed = urllib.parse.urlsplit(url)
+            query = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
+            if parsed.hostname == "zhida.zhihu.com" and parsed.path == "/search":
+                query = [(key, value) for key, value in query if key in {"content_id", "content_type"}]
+            else:
+                query = [(key, value) for key, value in query if key.lower() not in secret_parameters]
+            return urllib.parse.urlunsplit(parsed._replace(query=urllib.parse.urlencode(query)))
+        except (ValueError, UnicodeError):
+            return url
+
+    return url_pattern.sub(clean, markdown)
+
+
 def markdown_image_urls(markdown: str) -> list[str]:
     matches = re.finditer(r"!\[[^\]]*\]\((?:<(?P<bracketed>[^>]+)>|(?P<plain>[^\s)]+))", markdown)
     return list(dict.fromkeys(match.group("bracketed") or match.group("plain") for match in matches))
@@ -456,6 +476,7 @@ def export_item(token: str, record: dict[str, Any], root: Path, resource_failure
         body += "\n\n## 录音转写\n\n" + audio.strip()
     metadata = {"id": record["id"], "title": title, "source": "得到大脑", "type": note.get("note_type", "")}
     frontmatter = "---\n" + "\n".join(f"{key}: {json.dumps(value, ensure_ascii=False)}" for key, value in metadata.items()) + "\n---\n\n"
+    body = sanitize_markdown_urls(body)
     target.write_text(frontmatter + body.rstrip() + ("\n\n" + "\n".join(links) if links else "") + "\n", encoding="utf-8")
     return target
 

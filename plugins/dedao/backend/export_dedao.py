@@ -279,6 +279,123 @@ def download_asset(url: str, destination: Path) -> None:
     destination.write_bytes(data)
 
 
+def render_json_content(value: Any) -> str:
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except json.JSONDecodeError:
+            return ""
+    if not isinstance(value, dict):
+        return ""
+
+    def render_inline(node: Any) -> str:
+        if not isinstance(node, dict):
+            return ""
+        node_type = node.get("type")
+        if node_type == "text":
+            text = str(node.get("text") or "")
+
+            def wrap(content: str, prefix: str, suffix: str) -> str:
+                match = re.match(r"^(\s*)(.*?)(\s*)$", content, re.DOTALL)
+                if not match or not match.group(2):
+                    return content
+                return f"{match.group(1)}{prefix}{match.group(2)}{suffix}{match.group(3)}"
+
+            for mark in node.get("marks") or []:
+                if not isinstance(mark, dict):
+                    continue
+                mark_type = mark.get("type")
+                attrs = mark.get("attrs") if isinstance(mark.get("attrs"), dict) else {}
+                if mark_type == "bold":
+                    text = wrap(text, "**", "**")
+                elif mark_type == "italic":
+                    text = wrap(text, "*", "*")
+                elif mark_type == "strike":
+                    text = wrap(text, "~~", "~~")
+                elif mark_type == "code":
+                    text = wrap(text, "`", "`")
+                elif mark_type == "link":
+                    href = str(attrs.get("href") or "")
+                    if href.startswith(("https://", "http://", "mailto:", "tel:", "#")):
+                        text = wrap(text, f"[", f"]({href})")
+            return text
+        if node_type == "image":
+            attrs = node.get("attrs") if isinstance(node.get("attrs"), dict) else {}
+            src = str(attrs.get("src") or "")
+            alt = str(attrs.get("alt") or "image").replace("]", "")
+            return f"![{alt}]({src})" if src else ""
+        if node_type == "hardBreak":
+            return "  \n"
+        return "".join(render_inline(child) for child in node.get("content", []) if isinstance(child, dict))
+
+    def render_block(node: Any, depth: int = 0) -> str:
+        if not isinstance(node, dict):
+            return ""
+        node_type = node.get("type")
+        children = [child for child in node.get("content", []) if isinstance(child, dict)]
+        if node_type == "text" or node_type == "image":
+            return render_inline(node)
+        if node_type == "paragraph":
+            return "".join(render_inline(child) for child in children).strip()
+        if node_type == "heading":
+            attrs = node.get("attrs") if isinstance(node.get("attrs"), dict) else {}
+            try:
+                level = min(6, max(1, int(attrs.get("level", 1))))
+            except (TypeError, ValueError):
+                level = 1
+            content = "".join(render_inline(child) for child in children).strip()
+            return f"{'#' * level} {content}" if content else ""
+        if node_type in {"bulletList", "orderedList", "taskList"}:
+            lines = []
+            for index, child in enumerate(children, 1):
+                rendered = render_block(child, depth + 1)
+                if not rendered:
+                    continue
+                prefix = "- " if node_type in {"bulletList", "taskList"} else f"{index}. "
+                attrs = child.get("attrs") if isinstance(child.get("attrs"), dict) else {}
+                if node_type == "taskList":
+                    prefix = "- [x] " if attrs.get("checked") else "- [ ] "
+                first, *rest = rendered.splitlines()
+                indent = "  " * depth
+                lines.append(indent + prefix + first)
+                lines.extend(indent + "  " + line for line in rest)
+            return "\n".join(lines)
+        if node_type in {"listItem", "taskItem"}:
+            return "\n".join(part for part in (render_block(child, depth) for child in children) if part)
+        if node_type == "blockquote":
+            content = "\n\n".join(part for part in (render_block(child, depth) for child in children) if part)
+            return "\n".join(f"> {line}" if line else ">" for line in content.splitlines())
+        if node_type == "codeBlock":
+            attrs = node.get("attrs") if isinstance(node.get("attrs"), dict) else {}
+            language = str(attrs.get("language") or "")
+            content = "".join(render_inline(child) for child in children)
+            return f"```{language}\n{content.rstrip()}\n```"
+        if node_type == "table":
+            rows = []
+            for row in children:
+                cells = ["".join(render_inline(cell_child) for cell_child in cell.get("content", []) if isinstance(cell_child, dict)).replace("|", "\\|").replace("\n", "<br>") for cell in row.get("content", []) if isinstance(cell, dict)]
+                if cells:
+                    rows.append(cells)
+            if not rows:
+                return ""
+            width = max(len(row) for row in rows)
+            rows = [row + [""] * (width - len(row)) for row in rows]
+            return "| " + " | ".join(rows[0]) + " |\n| " + " | ".join(["---"] * width) + " |\n" + "\n".join("| " + " | ".join(row) + " |" for row in rows[1:])
+        if node_type == "horizontalRule":
+            return "---"
+        return "\n\n".join(part for part in (render_block(child, depth) for child in children) if part)
+
+    content = value.get("content")
+    if not isinstance(content, list):
+        return ""
+    return "\n\n".join(part for part in (render_block(node) for node in content) if part).strip()
+
+
+def markdown_image_urls(markdown: str) -> list[str]:
+    matches = re.finditer(r"!\[[^\]]*\]\((?:<(?P<bracketed>[^>]+)>|(?P<plain>[^\s)]+))", markdown)
+    return list(dict.fromkeys(match.group("bracketed") or match.group("plain") for match in matches))
+
+
 def export_item(token: str, record: dict[str, Any], root: Path, resource_failures: list[dict[str, Any]]) -> Path:
     meta, resource = record["meta"], record["resource"]
     kind = record.get("resource_type", "NOTE")
@@ -296,7 +413,10 @@ def export_item(token: str, record: dict[str, Any], root: Path, resource_failure
         note = detail.get("note", detail)
         if not isinstance(note, dict):
             raise ExportError("无法识别笔记详情。")
-        body = note.get("content")
+        body = note.get("content") or note.get("body_text")
+    structured_body = render_json_content(note.get("json_content"))
+    if structured_body:
+        body = structured_body
     if not isinstance(body, str):
         raise ExportError("笔记详情未返回正文。")
     title = note_title(note, resource, record["id"])
@@ -308,10 +428,11 @@ def export_item(token: str, record: dict[str, Any], root: Path, resource_failure
     if not isinstance(attachments, list):
         attachments = []
     links = []
-    for attachment in attachments:
-        if not isinstance(attachment, dict) or not isinstance(attachment.get("url"), str):
-            continue
-        url = attachment["url"]
+    attachment_by_url = {item.get("url"): item for item in attachments if isinstance(item, dict) and isinstance(item.get("url"), str)}
+    urls = list(attachment_by_url)
+    urls.extend(url for url in markdown_image_urls(body) if url not in attachment_by_url)
+    for url in urls:
+        attachment = attachment_by_url.get(url, {})
         original_name = urllib.parse.unquote(Path(urllib.parse.urlsplit(url).path).name) or "resource"
         name = f"{hashlib.sha256(url.encode()).hexdigest()[:12]}-{sanitize_filename(original_name)}"
         relative = f"assets/{name}"

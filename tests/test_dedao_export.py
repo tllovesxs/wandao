@@ -59,6 +59,57 @@ class DedaoExportTests(unittest.TestCase):
             self.assertEqual(download.call_count, 1)
             self.assertEqual(resource_failures, [])
 
+    def test_renders_structured_web_content_and_extracts_inline_image_urls(self) -> None:
+        structured = {
+            "type": "doc",
+            "content": [
+                {"type": "heading", "attrs": {"level": 2}, "content": [{"type": "text", "text": "标题"}]},
+                {"type": "paragraph", "content": [
+                    {"type": "text", "text": "强调", "marks": [{"type": "bold"}]},
+                    {"type": "text", "text": " 链接", "marks": [{"type": "link", "attrs": {"href": "https://example.com/"}}]},
+                    {"type": "image", "attrs": {"src": "https://static.umiwi.com/image.png", "alt": "插图"}},
+                ]},
+                {"type": "bulletList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "条目"}]}]}]},
+            ],
+        }
+
+        markdown = export_dedao.render_json_content(structured)
+
+        self.assertIn("## 标题", markdown)
+        self.assertIn("**强调**", markdown)
+        self.assertIn("[链接](https://example.com/)", markdown)
+        self.assertIn("![插图](https://static.umiwi.com/image.png)", markdown)
+        self.assertIn("- 条目", markdown)
+        self.assertEqual(export_dedao.markdown_image_urls(markdown), ["https://static.umiwi.com/image.png"])
+
+    def test_export_downloads_images_embedded_in_structured_content(self) -> None:
+        record = {
+            "id": "note-2",
+            "title": "富文本笔记",
+            "path": ("我的知识库",),
+            "resource": {"resource_type": "NOTE"},
+            "meta": {"note_id": "note-2"},
+        }
+        image_url = "https://static.umiwi.com/content/photo.png"
+        detail = {
+            "title": "富文本笔记",
+            "content": "正文纯文本",
+            "json_content": json.dumps({"type": "doc", "content": [
+                {"type": "paragraph", "content": [{"type": "image", "attrs": {"src": image_url, "alt": "照片"}}]},
+            ]}),
+            "attachments": [],
+        }
+        resource_failures = []
+        with tempfile.TemporaryDirectory() as temporary:
+            with patch.object(export_dedao, "request_json", return_value=detail), patch.object(export_dedao, "download_asset") as download:
+                path = export_dedao.export_item("Bearer test", record, Path(temporary), resource_failures)
+
+            body = path.read_text(encoding="utf-8")
+            self.assertIn("![照片](assets/", body)
+            self.assertNotIn(image_url, body)
+            download.assert_called_once()
+            self.assertEqual(resource_failures, [])
+
 
 if __name__ == "__main__":
     unittest.main()

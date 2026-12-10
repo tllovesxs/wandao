@@ -52,6 +52,7 @@
       "../../plugins/release-policy.json": "plugins/release-policy.json",
       "../../plugins/aliyun_thoughts/": "plugins/aliyun_thoughts/",
       "../../plugins/csdn/": "plugins/csdn/",
+      "../../plugins/dedao/": "plugins/dedao/",
       "../../plugins/dingtalk/": "plugins/dingtalk/",
       "../../plugins/feishu/": "plugins/feishu/",
       "../../plugins/google-docs/": "plugins/google-docs/",

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "dedao-export",
+  "platform": "dedao",
+  "name": "得到大脑",
+  "title": "得到大脑知识库导出",
+  "navLabel": "得到大脑导出",
+  "description": "登录得到大脑网页版，选择知识库中的目录或笔记，导出 Markdown 和资源。",
+  "type": "automation",
+  "group": "export",
+  "trustLevel": "community",
+  "status": "experimental",
+  "guide": "README.md",
+  "homepage": "https://www.biji.com/",
+  "tags": ["得到大脑", "Get笔记", "知识库", "导出"],
+  "defaults": { "output": "exports/dedao" },
+  "capabilities": { "export": true, "import": false, "guide": true, "login": true, "scanToc": true, "images": true, "attachments": true, "tree": true, "batch": true, "retryFailures": false },
+  "toc": { "itemsPath": "nodes", "idKey": "nodeId", "exportIdKey": "exportId", "titleKey": "title", "parentIdKey": "parentNodeId", "selectableKey": "selectable", "selectionArg": "--doc-id", "note": "勾选知识库或目录会包含其下的笔记。" },
+  "fields": [
+    { "name": "output", "label": "导出根目录", "type": "directory", "arg": "--output", "required": true, "default": "exports/dedao", "history": "path", "actions": ["export"] }
+  ],
+  "actions": [
+    { "id": "login", "kind": "login", "label": "网页登录", "script": "../../backend/export_dedao.py", "args": ["--login"], "track": false, "secondary": true },
+    { "id": "scan", "kind": "scan", "label": "读取知识库目录", "script": "../../backend/export_dedao.py", "args": ["--scan-toc"], "includeSelection": false, "secondary": true },
+    { "id": "export", "kind": "export", "label": "开始导出", "script": "../../backend/export_dedao.py", "args": ["--export"], "progressTitle": "得到大脑知识库导出", "progressDetail": "正在导出所选笔记和资源..." }
+  ]
+}

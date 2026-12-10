@@ -1,0 +1,15 @@
+{
+  "$schema": "../plugin.schema.json",
+  "schemaVersion": 1,
+  "id": "dedao",
+  "name": "得到大脑",
+  "description": "通过网页版导出知识库中的笔记和目录。",
+  "version": "1.0.0",
+  "publisher": "Wandao Community",
+  "homepage": "https://www.biji.com/",
+  "license": "AGPL-3.0-only",
+  "core": { "minVersion": "1.4.4" },
+  "platforms": ["win32", "darwin", "linux"],
+  "entrypoints": { "providers": ["providers/dedao-export/provider.json"] },
+  "permissions": ["filesystem:write", "network", "process"]
+}

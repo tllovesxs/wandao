@@ -677,16 +677,56 @@ def json_common_text(block: dict[str, Any]) -> str:
     return "".join(chunks).strip()
 
 
+def md_escape_link_label(value: str) -> str:
+    """Escape a Markdown link label without altering its displayed text."""
+    label = str(value).replace("\r", " ").replace("\n", " ")
+    return label.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+
+
+def md_unescape_link_label(value: str) -> str:
+    """Recover a label parsed from a Markdown link for filename suggestions."""
+    chunks: list[str] = []
+    index = 0
+    while index < len(value):
+        if value[index] == "\\" and index + 1 < len(value):
+            index += 1
+        chunks.append(value[index])
+        index += 1
+    return "".join(chunks)
+
+
+def markdown_link(label: str, url: str, *, image: bool = False) -> str:
+    """Create a link that remains valid for labels and URLs from legacy notes."""
+    destination = str(url).strip().replace("\r", "").replace("\n", "")
+    destination = destination.replace("<", "%3C").replace(">", "%3E")
+    prefix = "!" if image else ""
+    escaped_label = md_escape_link_label(label)
+    if not destination:
+        return f"{prefix}[{escaped_label}]()"
+    return f"{prefix}[{escaped_label}](<{destination}>)"
+
+
 def json_link_text(block: dict[str, Any]) -> str:
     text = json_common_text(block)
     href = ""
     attrs = block.get("4")
     if isinstance(attrs, dict):
         href = str(attrs.get("hf") or attrs.get("url") or "")
-    return f"[{text}]({href})" if text and href else text
+    return markdown_link(text, href) if text and href else text
 
 
-def convert_json_block(block: dict[str, Any]) -> str:
+LEGACY_DEFAULT_CODE_LANGUAGES = {"java", "javascript"}
+
+
+def code_fence_language(value: Any, blank_legacy_defaults: bool = True) -> str:
+    language = str(value or "").strip()
+    # Old Youdao notes persist a default language even when none was selected.
+    if blank_legacy_defaults and language.casefold() in LEGACY_DEFAULT_CODE_LANGUAGES:
+        return ""
+    return language
+
+
+def convert_json_block(block: dict[str, Any], blank_legacy_defaults: bool = True) -> str:
     kind = block.get("6")
     attrs = block.get("4") if isinstance(block.get("4"), dict) else {}
 
@@ -699,15 +739,15 @@ def convert_json_block(block: dict[str, Any]) -> str:
 
     if kind == "im":
         url = str(attrs.get("u") or attrs.get("src") or "")
-        return f"![]({url})" if url else ""
+        return markdown_link("", url, image=True) if url else ""
 
     if kind == "a":
         name = str(attrs.get("fn") or attrs.get("name") or "附件")
         url = str(attrs.get("re") or attrs.get("u") or attrs.get("url") or "")
-        return f"[{name}]({url})" if url else name
+        return markdown_link(name, url) if url else name
 
     if kind == "cd":
-        language = str(attrs.get("la") or "")
+        language = code_fence_language(attrs.get("la"), blank_legacy_defaults)
         code_lines = [json_common_text(child) for child in block.get("5") or [] if isinstance(child, dict)]
         return f"```{language}\n" + "\n".join(code_lines) + "\n```"
 
@@ -752,21 +792,21 @@ def convert_json_block(block: dict[str, Any]) -> str:
 
     if kind in {"drawio_ynote", "excalidraw", "mindmap"}:
         url = str(attrs.get("u") or attrs.get("src") or "")
-        return f"![]({url})" if url else ""
+        return markdown_link("", url, image=True) if url else ""
 
     if kind == "media":
         label = str(attrs.get("sr") or attrs.get("name") or "媒体文件")
         url = str(attrs.get("hf") or attrs.get("u") or attrs.get("url") or "")
-        return f"[{label}]({url})" if url else label
+        return markdown_link(label, url) if url else label
 
     text = json_link_text(block)
     return text
 
 
-def convert_json_note(content: bytes) -> str:
+def convert_json_note(content: bytes, blank_legacy_defaults: bool = True) -> str:
     data = json.loads(decode_text(content))
     blocks = data.get("5") if isinstance(data, dict) else []
-    lines = [convert_json_block(block) for block in blocks if isinstance(block, dict)]
+    lines = [convert_json_block(block, blank_legacy_defaults) for block in blocks if isinstance(block, dict)]
     return "\n\n".join(line for line in lines if line).strip()
 
 
@@ -814,7 +854,11 @@ def convert_table_content(content: str) -> str:
     return "\n".join(lines)
 
 
-def convert_xml_element(element: ET.Element, list_types: dict[str, str]) -> str:
+def convert_xml_element(
+    element: ET.Element,
+    list_types: dict[str, str],
+    blank_legacy_defaults: bool = True,
+) -> str:
     name = local_name(element.tag)
     text = element_text(element)
     if name == "heading":
@@ -826,13 +870,13 @@ def convert_xml_element(element: ET.Element, list_types: dict[str, str]) -> str:
         return f"{'#' * level} {text}" if text else ""
     if name == "image":
         url = child_text(element, "source")
-        return f"![{text}]({url})" if url else text
+        return markdown_link(text, url, image=True) if url else text
     if name == "attach":
         filename = child_text(element, "filename") or "附件"
         url = child_text(element, "resource")
-        return f"[{filename}]({url})" if url else filename
+        return markdown_link(filename, url) if url else filename
     if name == "code":
-        language = child_text(element, "language")
+        language = code_fence_language(child_text(element, "language"), blank_legacy_defaults)
         return f"```{language}\n{text}\n```"
     if name == "todo":
         return f"- [ ] {text}"
@@ -849,7 +893,7 @@ def convert_xml_element(element: ET.Element, list_types: dict[str, str]) -> str:
     return text
 
 
-def convert_xml_note(content: bytes) -> str:
+def convert_xml_note(content: bytes, blank_legacy_defaults: bool = True) -> str:
     root = ET.fromstring(content)
     list_types: dict[str, str] = {}
     body: ET.Element | None = None
@@ -860,7 +904,7 @@ def convert_xml_note(content: bytes) -> str:
             if local_name(maybe_list.tag) == "list" and maybe_list.attrib.get("id"):
                 list_types[maybe_list.attrib["id"]] = maybe_list.attrib.get("type", "unordered")
     body = body or root
-    lines = [convert_xml_element(element, list_types) for element in list(body)]
+    lines = [convert_xml_element(element, list_types, blank_legacy_defaults) for element in list(body)]
     return "\n\n".join(line for line in lines if line).strip()
 
 
@@ -902,17 +946,21 @@ def html_to_plain(text: str) -> str:
     return "\n".join(compact).strip()
 
 
-def convert_note_to_markdown(node: RemoteNode, downloaded: DownloadedContent) -> tuple[str, bool]:
+def convert_note_to_markdown(
+    node: RemoteNode,
+    downloaded: DownloadedContent,
+    blank_legacy_defaults: bool = True,
+) -> tuple[str, bool]:
     suffix = node.suffix
     head = downloaded.content[:80].lstrip()
     content_type = downloaded.content_type.lower()
     if suffix in {".md", ".markdown"} or "markdown" in content_type:
         return decode_text(downloaded.content).strip(), True
     if head.startswith(b"{"):
-        return convert_json_note(downloaded.content), True
+        return convert_json_note(downloaded.content, blank_legacy_defaults), True
     if head.startswith(b"<?xml") or head.startswith(b"<note"):
         try:
-            return convert_xml_note(downloaded.content), True
+            return convert_xml_note(downloaded.content, blank_legacy_defaults), True
         except ET.ParseError:
             return convert_html_note(downloaded.content), True
     if head.startswith(b"<"):
@@ -953,9 +1001,32 @@ def unique_path(path: Path) -> Path:
         index += 1
 
 
+RESOURCE_FILENAME_UNSAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def sanitize_resource_filename(value: str, fallback: str, max_len: int = 120) -> str:
+    """Make a local attachment name safe for Markdown links and URL parsers."""
+    # Preserve the original suffix before applying the final length limit.
+    filename = sanitize_filename(value, fallback=fallback, max_len=max(len(str(value)), len(fallback), max_len))
+    suffix = Path(filename).suffix
+    stem = filename[:-len(suffix)] if suffix else filename
+    safe_stem = RESOURCE_FILENAME_UNSAFE_RE.sub("-", stem).strip(".-")
+    safe_suffix = re.sub(r"[^A-Za-z0-9]+", "", suffix.lstrip("."))
+    if not safe_stem:
+        safe_stem = RESOURCE_FILENAME_UNSAFE_RE.sub("-", fallback).strip(".-") or "resource"
+    extension = f".{safe_suffix}" if safe_suffix else ""
+    max_stem_len = max(1, max_len - len(extension))
+    safe_stem = safe_stem[:max_stem_len].rstrip(".-") or "resource"
+    return f"{safe_stem}{extension}"
+
+
 def relative_link(from_file: Path, target: Path) -> str:
     rel = os.path.relpath(target, from_file.parent).replace("\\", "/")
-    return urllib.parse.quote(rel, safe="/#%._-")
+    return markdown_relative_link(rel)
+
+
+def markdown_relative_link(value: str) -> str:
+    return urllib.parse.quote(value.replace("\\", "/"), safe="/._-")
 
 
 def filename_from_url(url: str, suggested: str, content_type: str, fallback_stem: str) -> str:
@@ -967,7 +1038,7 @@ def filename_from_url(url: str, suggested: str, content_type: str, fallback_stem
             break
     basename = urllib.parse.unquote(Path(parsed.path).name or "")
     raw_name = suggested or basename or fallback_stem
-    name = sanitize_filename(raw_name, fallback=fallback_stem, max_len=120)
+    name = sanitize_resource_filename(raw_name, fallback=fallback_stem, max_len=120)
     suffix = Path(name).suffix
     if not suffix:
         name += extension_from_type(content_type, ".bin")
@@ -1016,52 +1087,107 @@ def download_resource(
 
 
 YOUDAO_RESOURCE_HOST_RE = r"(?:[A-Za-z0-9-]+\.)*note\.youdao\.com"
-IMAGE_LINK_RE = re.compile(rf"!\[([^\]]*)\]\((https://{YOUDAO_RESOURCE_HOST_RE}(?::\d+)?/[^)\s]*)\)", re.I)
-ANY_LINK_RE = re.compile(rf"(?<!!)\[([^\]]+)\]\((https://{YOUDAO_RESOURCE_HOST_RE}(?::\d+)?/[^)\s]*)\)", re.I)
+# Kept for external callers and security regressions. localize_links uses the
+# balanced-parentheses parser below rather than these limited recognition regexes.
+IMAGE_LINK_RE = re.compile(rf"!\[[^\]]*\]\(<*https://{YOUDAO_RESOURCE_HOST_RE}(?::\d+)?/", re.I)
+ANY_LINK_RE = re.compile(rf"(?<!!)\[[^\]]+\]\(<*https://{YOUDAO_RESOURCE_HOST_RE}(?::\d+)?/", re.I)
+
+
+def parse_markdown_link(markdown: str, start: int) -> tuple[bool, str, str, int] | None:
+    """Parse a Markdown link and retain balanced parentheses in its destination."""
+    is_image = markdown.startswith("![", start)
+    label_start = start + 2 if is_image else start + 1
+    if label_start >= len(markdown) or markdown[label_start - 1] != "[":
+        return None
+
+    index = label_start
+    while index < len(markdown):
+        if markdown[index] == "\\" and index + 1 < len(markdown):
+            index += 2
+            continue
+        if markdown[index] == "]":
+            break
+        index += 1
+    if index >= len(markdown) or index + 1 >= len(markdown) or markdown[index + 1] != "(":
+        return None
+
+    label = markdown[label_start:index]
+    destination_start = index + 2
+    if destination_start < len(markdown) and markdown[destination_start] == "<":
+        destination_end = markdown.find(">", destination_start + 1)
+        if destination_end == -1 or destination_end + 1 >= len(markdown) or markdown[destination_end + 1] != ")":
+            return None
+        return is_image, label, markdown[destination_start + 1:destination_end], destination_end + 2
+
+    depth = 1
+    index = destination_start
+    while index < len(markdown):
+        if markdown[index] == "\\" and index + 1 < len(markdown):
+            index += 2
+            continue
+        if markdown[index] == "(":
+            depth += 1
+        elif markdown[index] == ")":
+            depth -= 1
+            if depth == 0:
+                return is_image, label, markdown[destination_start:index], index + 1
+        index += 1
+    return None
 
 
 def localize_links(client: YoudaoClient, markdown: str, md_path: Path, args: argparse.Namespace, stats: dict[str, int]) -> str:
-    def image_replacer(match: re.Match[str]) -> str:
-        alt, url = match.group(1), match.group(2)
+    localized: list[str] = []
+    index = 0
+    while index < len(markdown):
+        if markdown[index] not in "![":
+            localized.append(markdown[index])
+            index += 1
+            continue
+        if markdown[index] == "!" and not markdown.startswith("![", index):
+            localized.append(markdown[index])
+            index += 1
+            continue
+
+        parsed = parse_markdown_link(markdown, index)
+        if not parsed:
+            localized.append(markdown[index])
+            index += 1
+            continue
+
+        is_image, raw_label, raw_url, end = parsed
+        original = markdown[index:end]
+        url = html.unescape(raw_url).strip()
+        if not is_youdao_https_url(url):
+            localized.append(original)
+            index = end
+            continue
+
+        label = md_unescape_link_label(raw_label)
+        resource_type = "image" if is_image else "attachment"
         try:
-            local, image_file = download_resource(client, html.unescape(url), md_path, alt or "", True, args.download_timeout)
-            if image_file:
+            local, image_file = download_resource(client, url, md_path, label, is_image, args.download_timeout)
+            if is_image and image_file:
                 stats["imageSuccess"] += 1
-                return f"![{alt}]({local})"
-            stats["attachmentSuccess"] += 1
-            label = alt or Path(urllib.parse.unquote(local)).name or "附件"
-            return f"[{label}]({local})"
+                replacement = markdown_link(label, local, image=True)
+            else:
+                stats["attachmentSuccess"] += 1
+                attachment_label = label or Path(urllib.parse.unquote(local)).name or "附件"
+                replacement = markdown_link(attachment_label, local)
         except Exception as exc:
-            stats["imageFailureCount"] += 1
+            failure_key = "imageFailureCount" if is_image else "attachmentFailureCount"
+            stats[failure_key] += 1
             emit(
-                f"有道云图片下载失败：{url}：{exc}",
+                f"有道云{('图片' if is_image else '附件')}下载失败：{url}：{exc}",
                 event="resource.download.failed",
                 level="error",
-                resource={"type": "image", "url": url, "host": urllib.parse.urlparse(url).netloc},
+                resource={"type": resource_type, "url": url, "host": urllib.parse.urlparse(url).netloc},
                 error={"type": type(exc).__name__, "message": str(exc)},
             )
-            return match.group(0) if args.keep_remote_images else f"![{alt}]()"
+            replacement = original if not is_image or args.keep_remote_images else markdown_link(label, "", image=True)
 
-    def attachment_replacer(match: re.Match[str]) -> str:
-        label, url = match.group(1), match.group(2)
-        try:
-            local, _ = download_resource(client, html.unescape(url), md_path, label or "", False, args.download_timeout)
-            stats["attachmentSuccess"] += 1
-            return f"[{label}]({local})"
-        except Exception as exc:
-            stats["attachmentFailureCount"] += 1
-            emit(
-                f"有道云附件下载失败：{url}：{exc}",
-                event="resource.download.failed",
-                level="error",
-                resource={"type": "attachment", "url": url, "host": urllib.parse.urlparse(url).netloc},
-                error={"type": type(exc).__name__, "message": str(exc)},
-            )
-            return match.group(0)
-
-    markdown = IMAGE_LINK_RE.sub(image_replacer, markdown)
-    markdown = ANY_LINK_RE.sub(attachment_replacer, markdown)
-    return markdown
+        localized.append(replacement)
+        index = end
+    return "".join(localized)
 
 
 def clean_markdown(markdown: str, title: str) -> str:
@@ -1091,25 +1217,82 @@ def should_skip_existing(path: Path, node: RemoteNode, args: argparse.Namespace)
     return path.stat().st_mtime >= modified
 
 
-def path_for_node(output: Path, node: RemoteNode, counters: dict[str, int], create_dirs: bool = True) -> Path:
-    parts = node.path_parts[:-1]
+SYSTEM_OUTPUT_FILENAMES = {"00-有道云笔记入口.md", "00-导出报告.json"}
+
+
+def node_output_filename(node: RemoteNode) -> str:
+    if node.is_note_like:
+        return f"{sanitize_filename(node.title, fallback='未命名笔记', max_len=90)}.md"
+    return sanitize_filename(node.name, fallback="未命名文件", max_len=120)
+
+
+def output_parent_for_node(output: Path, node: RemoteNode) -> Path:
     current = output
-    folder_key = ""
-    for part in parts:
-        folder_key = f"{folder_key}/{part}" if folder_key else part
+    for part in node.path_parts[:-1]:
         folder = sanitize_filename(part, fallback="未命名目录", max_len=90)
         current = current / folder
+    return current
+
+
+def path_for_node(output: Path, node: RemoteNode, counters: dict[str, int], create_dirs: bool = True) -> Path:
+    parts = node.path_parts[:-1]
+    current = output_parent_for_node(output, node)
     if create_dirs:
         current.mkdir(parents=True, exist_ok=True)
 
     key = "/".join(parts)
     counters[key] = counters.get(key, 0) + 1
     prefix = f"{counters[key]:02d}-"
-    if node.is_note_like:
-        filename = f"{prefix}{sanitize_filename(node.title, fallback='未命名笔记', max_len=90)}.md"
-    else:
-        filename = f"{prefix}{sanitize_filename(node.name, fallback='未命名文件', max_len=120)}"
-    return current / filename
+    return current / f"{prefix}{node_output_filename(node)}"
+
+
+def unique_output_filename(filename: str, protected_filenames: set[str], used_filenames: set[str]) -> str:
+    filename_key = filename.casefold()
+    if filename_key not in used_filenames:
+        used_filenames.add(filename_key)
+        return filename
+
+    stem = Path(filename).stem
+    suffix = Path(filename).suffix
+    index = 2
+    while True:
+        candidate = f"{stem} ({index}){suffix}"
+        candidate_key = candidate.casefold()
+        if candidate_key not in protected_filenames and candidate_key not in used_filenames:
+            used_filenames.add(candidate_key)
+            return candidate
+        index += 1
+
+
+def build_local_paths(output: Path, nodes: list[RemoteNode], filename_prefix: bool = True) -> dict[str, Path]:
+    documents = [node for node in nodes if not node.is_dir]
+    if filename_prefix:
+        counters: dict[str, int] = {}
+        return {
+            node.id: path_for_node(output, node, counters, create_dirs=False)
+            for node in documents
+        }
+
+    protected_by_parent: dict[str, set[str]] = {}
+    for node in documents:
+        parent = output_parent_for_node(output, node)
+        parent_key = str(parent).casefold()
+        protected_by_parent.setdefault(parent_key, set()).add(node_output_filename(node).casefold())
+
+    used_by_parent: dict[str, set[str]] = {
+        str(output).casefold(): {filename.casefold() for filename in SYSTEM_OUTPUT_FILENAMES}
+    }
+    paths: dict[str, Path] = {}
+    for node in documents:
+        parent = output_parent_for_node(output, node)
+        parent_key = str(parent).casefold()
+        filename = unique_output_filename(
+            node_output_filename(node),
+            protected_by_parent[parent_key],
+            used_by_parent.setdefault(parent_key, set()),
+        )
+        paths[node.id] = parent / filename
+    return paths
 
 
 def write_index(output: Path, exported_rows: list[dict[str, Any]]) -> None:
@@ -1122,7 +1305,7 @@ def write_index(output: Path, exported_rows: list[dict[str, Any]]) -> None:
     for row in sorted(exported_rows, key=lambda item: item.get("path", "")):
         rel = Path(row["file"]).relative_to(output).as_posix()
         indent = "  " * max(0, int(row.get("level", 1)) - 1)
-        lines.append(f"{indent}- [{row['title']}]({urllib.parse.quote(rel, safe='/#%._-')})")
+        lines.append(f"{indent}- {markdown_link(str(row['title']), markdown_relative_link(rel))}")
     (output / "00-有道云笔记入口.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -1203,12 +1386,7 @@ def export_youdao(args: argparse.Namespace) -> dict[str, Any]:
         report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         emit("有道云笔记导出已停止", event="task.stopped", level="warn", reportFile=str(report_path))
         return report
-    counters: dict[str, int] = {}
-    local_paths = {
-        node.id: path_for_node(output, node, counters, create_dirs=False)
-        for node in nodes
-        if not node.is_dir
-    }
+    local_paths = build_local_paths(output, nodes, filename_prefix=getattr(args, "filename_prefix", True))
     docs = select_export_documents(nodes, args.selected_doc_ids)
     if checkpoint:
         checkpoint.start_task(
@@ -1294,7 +1472,11 @@ def export_youdao(args: argparse.Namespace) -> dict[str, Any]:
             )
             downloaded = client.download_file(node.id)
             check_stopped(args)
-            markdown, is_markdown = convert_note_to_markdown(node, downloaded)
+            markdown, is_markdown = convert_note_to_markdown(
+                node,
+                downloaded,
+                blank_legacy_defaults=not getattr(args, "preserve_code_languages", False),
+            )
             resource_failures_before = stats["imageFailureCount"] + stats["attachmentFailureCount"]
             if is_markdown:
                 md_path = md_or_file_path.with_suffix(".md")
@@ -1470,6 +1652,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--doc-id-file", default="", help="从文件读取要导出的笔记 ID，JSON 数组或逐行文本均可")
     parser.add_argument("--incremental", action="store_true", help="已有文件则跳过")
     parser.add_argument("--update-existing", action="store_true", help="配合 --incremental 时也更新已有文件")
+    parser.set_defaults(filename_prefix=True)
+    parser.add_argument("--filename-prefix", dest="filename_prefix", action="store_true", help="文件名前添加排序编号")
+    parser.add_argument("--no-filename-prefix", dest="filename_prefix", action="store_false", help="保留原始文件名，仅在重名时添加后缀")
+    parser.add_argument("--preserve-code-languages", action="store_true", help="保留旧版笔记中的 Java/JavaScript 代码语言标记")
     add_checkpoint_args(parser)
     add_output_layout_args(parser)
     parser.add_argument("--progress-every", type=int, default=1, help="每处理多少篇输出一次进度")

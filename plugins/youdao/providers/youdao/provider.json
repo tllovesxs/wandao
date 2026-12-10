@@ -21,6 +21,8 @@
     { "name": "auto_output_folder", "label": "按来源自动创建子文件夹", "type": "checkbox", "arg": "--auto-output-folder", "falseArg": "--flat-output", "default": true, "actions": ["export"] },
     { "name": "incremental", "label": "增量导出", "type": "checkbox", "arg": "--incremental", "default": true, "advanced": true, "actions": ["export"] },
     { "name": "update_existing", "label": "更新已有文档", "type": "checkbox", "arg": "--update-existing", "default": false, "advanced": true, "actions": ["export"] },
+    { "name": "filename_prefix", "label": "文件名前添加排序编号", "type": "checkbox", "arg": "--filename-prefix", "falseArg": "--no-filename-prefix", "default": true, "advanced": true, "actions": ["export"] },
+    { "name": "preserve_code_languages", "label": "保留 Java / JavaScript 代码语言标记", "type": "checkbox", "arg": "--preserve-code-languages", "default": false, "advanced": true, "actions": ["export"] },
     { "name": "retry_failed", "label": "只重试失败项", "type": "checkbox", "arg": "--retry-failed", "default": false, "advanced": true, "actions": ["export"] },
     { "name": "request_delay", "label": "请求延迟秒", "type": "number", "arg": "--request-delay", "default": 0.8, "min": 0, "step": 0.1, "advanced": true, "actions": ["export"] },
     { "name": "request_jitter", "label": "随机浮动秒", "type": "number", "arg": "--request-jitter", "default": 0.4, "min": 0, "step": 0.1, "advanced": true, "actions": ["export"] }

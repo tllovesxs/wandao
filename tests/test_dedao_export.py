@@ -109,6 +109,14 @@ class DedaoExportTests(unittest.TestCase):
         self.assertNotIn("secret-token", sanitized)
         self.assertNotIn("长文本", sanitized)
 
+    def test_sanitizes_auth_parameters_after_balanced_parentheses(self) -> None:
+        markdown = "[说明](https://example.com/a_(b)?token=secret-token&ref=note)"
+
+        sanitized = export_dedao.sanitize_markdown_urls(markdown)
+
+        self.assertEqual(sanitized, "[说明](https://example.com/a_(b)?ref=note)")
+        self.assertNotIn("secret-token", sanitized)
+
     def test_export_removes_auth_tokens_from_note_links(self) -> None:
         record = {
             "id": "note-3",

@@ -399,11 +399,9 @@ def render_json_content(value: Any) -> str:
 
 
 def sanitize_markdown_urls(markdown: str) -> str:
-    url_pattern = re.compile(r"https?://[^\s<>\"')\]]+")
     secret_parameters = {"access_token", "auth", "authorization", "token", "zd_token"}
 
-    def clean(match: re.Match[str]) -> str:
-        url = match.group(0)
+    def clean(url: str) -> str:
         try:
             parsed = urllib.parse.urlsplit(url)
             query = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
@@ -415,7 +413,39 @@ def sanitize_markdown_urls(markdown: str) -> str:
         except (ValueError, UnicodeError):
             return url
 
-    return url_pattern.sub(clean, markdown)
+    def consume_url(start: int) -> int:
+        """Consume a URL, including balanced parentheses in its path/query."""
+        index = start
+        parentheses = 0
+        while index < len(markdown):
+            character = markdown[index]
+            if character == "\\" and index + 1 < len(markdown):
+                index += 2
+                continue
+            if character == "(":
+                parentheses += 1
+            elif character == ")":
+                if parentheses == 0:
+                    break
+                parentheses -= 1
+            elif character in "<>" or character.isspace() or character in "]\"'":
+                break
+            index += 1
+        return index
+
+    output: list[str] = []
+    cursor = 0
+    url_start = re.compile(r"https?://", re.IGNORECASE)
+    while match := url_start.search(markdown, cursor):
+        start = match.start()
+        end = consume_url(start)
+        if end <= start:
+            end = start + len(match.group(0))
+        output.append(markdown[cursor:start])
+        output.append(clean(markdown[start:end]))
+        cursor = end
+    output.append(markdown[cursor:])
+    return "".join(output)
 
 
 def markdown_image_urls(markdown: str) -> list[str]:

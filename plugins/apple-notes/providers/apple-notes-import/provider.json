@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "apple-notes-import",
+  "platform": "apple-notes",
+  "name": "苹果备忘录",
+  "title": "Markdown 导入苹果备忘录",
+  "navLabel": "苹果备忘录导入",
+  "description": "将本地 Markdown、子目录和附件写入 Mac 上的备忘录。",
+  "type": "hybrid",
+  "group": "import",
+  "trustLevel": "community",
+  "status": "experimental",
+  "guide": "README.md",
+  "tags": ["导入", "macOS", "离线"],
+  "capabilities": { "import": true, "guide": true, "images": true, "attachments": true, "tree": true, "batch": true },
+  "fields": [
+    {
+      "name": "source_dir",
+      "label": "Markdown 文件夹",
+      "type": "directory",
+      "arg": "--source",
+      "required": true,
+      "history": "path",
+      "actions": ["plan", "import"]
+    },
+    {
+      "name": "folder",
+      "label": "备忘录根文件夹",
+      "type": "text",
+      "arg": "--folder",
+      "default": "Markdown 导入",
+      "actions": ["plan", "import"]
+    },
+    {
+      "name": "account",
+      "label": "备忘录账户（留空使用默认账户）",
+      "type": "text",
+      "arg": "--account",
+      "advanced": true,
+      "actions": ["import"]
+    }
+  ],
+  "actions": [
+    {
+      "id": "plan",
+      "kind": "plan",
+      "label": "检查导出文件",
+      "script": "../../backend/import_apple_notes.py",
+      "secondary": true,
+      "track": false,
+      "includeSelection": false
+    },
+    {
+      "id": "import",
+      "kind": "import",
+      "label": "导入到备忘录",
+      "script": "../../backend/import_apple_notes.py",
+      "args": ["--write"],
+      "includeSelection": false,
+      "confirm": "将向所选备忘录账户写入笔记和附件，并按源目录创建子文件夹。首次写入需要允许 macOS 自动化权限。",
+      "progressTitle": "正在导入苹果备忘录",
+      "progressDetail": "正在写入笔记，并回读核对正文和附件。"
+    }
+  ]
+}

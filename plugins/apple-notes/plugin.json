@@ -1,0 +1,15 @@
+{
+  "$schema": "../plugin.schema.json",
+  "schemaVersion": 1,
+  "id": "apple-notes",
+  "name": "苹果备忘录",
+  "description": "在 macOS 上从本地 Markdown 文件夹批量导入笔记、子目录和附件。",
+  "version": "1.0.0",
+  "publisher": "CurtisYan",
+  "homepage": "https://github.com/tllovesxs/wandao/issues/196",
+  "license": "AGPL-3.0-only",
+  "core": { "minVersion": "1.5.3" },
+  "platforms": ["darwin"],
+  "entrypoints": { "providers": ["providers/apple-notes-import/provider.json"] },
+  "permissions": ["filesystem:read", "filesystem:write", "process"]
+}

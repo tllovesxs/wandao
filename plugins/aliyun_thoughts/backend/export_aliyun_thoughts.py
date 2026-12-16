@@ -2014,12 +2014,14 @@ def export_workspace(args: argparse.Namespace) -> dict[str, Any]:
                 "domFallbackDocs": dom_fallback,
                 "imageSuccess": image_success,
                 "imageFailureCount": sum(len(item["failures"]) for item in image_failures),
+                "failureCount": len(failures),
                 "imageWorkers": int(getattr(args, "image_workers", 6) or 1),
                 "requestCount": int(getattr(args, "_request_count", 0) or 0),
                 "requestDelaySeconds": float(getattr(args, "request_delay", 0.1) or 0),
                 "requestJitterSeconds": float(getattr(args, "request_jitter", 0.0) or 0),
                 "failures": failures,
                 "imageFailures": image_failures,
+                "reportFile": str(report_path),
                 "exportedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                 "checkpoint": checkpoint.stats() if checkpoint else {},
             }
@@ -2162,11 +2164,13 @@ def export_workspace(args: argparse.Namespace) -> dict[str, Any]:
                 )
             else:
                 checkpoint.complete_task(report)
+        has_failures = bool(failures or image_failures)
+        completion_level = "warn" if has_failures else "success"
         emit(
             args,
             "阿里云 Thoughts 导出完成" if report.get("completed") else "阿里云 Thoughts 导出已停止",
             event="task.completed" if report.get("completed") else "task.stopped",
-            level="success" if report.get("completed") else "warn",
+            level=completion_level if report.get("completed") else "warn",
             reportFile=str(report_path),
             stats={
                 "exportedDocs": exported,
@@ -2714,6 +2718,13 @@ def main(argv: list[str]) -> int:
             "stopped",
             "imageSuccess",
             "imageFailureCount",
+            "failureCount",
+            "failures",
+            "imageFailures",
+            "completed",
+            "output",
+            "reportFile",
+            "workspaceId",
         )
         print(json.dumps({k: report[k] for k in keys if k in report}, ensure_ascii=False, indent=2))
     return 130 if report.get("stopped") else 0

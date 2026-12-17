@@ -73,7 +73,7 @@ API Key 可以理解为 AI 服务给客户端发放的“访问凭证”。Codex
 
 ### 1. 准备 API Key
 
-登录 [Fluxion AI](https://fluxionai.space/register?source=github&campaign=wandao)，在工作台创建适用于 OpenAI 接口格式的 API Key。
+登录 [Sidrune AI](https://cn.sidrune.ai/register?aff=CB78FVST8M7A&promo=WANNENGDAO)，在工作台创建适用于 OpenAI 接口格式的 API Key。
 
 兑换码：`WANNENGDAO` — 登录后在工作台“兑换”输入，即可获得 `$3` API 额度。
 
@@ -92,16 +92,16 @@ CC-Switch 用于管理多个 AI 服务提供商，并把选中的配置应用到
 使用 OpenAI 分组的 API Key 时，填写下面这些参数：
 
 ```text
-API Key：你在 Fluxion AI 创建的 API Key
+API Key：你在 Sidrune AI 创建的 API Key
 # 这是敏感凭证，只填写在 CC-Switch 的密钥输入框中。
 
-Base URL：https://fluxionai.space/v1
+Base URL：https://cn2.sidrune.ai/v1
 # Codex 使用 OpenAI 接口格式，因此填写 OpenAI 分组地址。
 
-完整请求地址：https://fluxionai.space/v1/responses
+完整请求地址：https://cn2.sidrune.ai/v1/responses
 # 仅在客户端要求填写完整接口地址时使用，Codex 使用 Responses 接口。
 
-Model：从 Fluxion AI“模型广场”复制的模型名称
+Model：从 Sidrune AI“模型广场”复制的模型名称
 # 模型名称必须属于当前 API Key 所绑定的分组。
 ```
 
@@ -116,7 +116,7 @@ Model：从 Fluxion AI“模型广场”复制的模型名称
 如果出现无法连接或找不到模型，优先检查：
 
 1. API Key 是否复制完整、是否仍然有效。
-2. Base URL 是否填写为 `https://fluxionai.space/v1`。
+2. Base URL 是否填写为 `https://cn2.sidrune.ai/v1`。
 3. 模型名称是否与模型广场完全一致。
 4. API Key 所属分组是否支持当前模型。
 5. CC-Switch 中是否已经点击该配置的“使用”按钮。

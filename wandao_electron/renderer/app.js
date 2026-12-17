@@ -21,7 +21,7 @@ const GITHUB_REPO_URL = 'https://github.com/tllovesxs/wandao';
 const GITHUB_RAW_BASE = 'https://raw.githubusercontent.com/tllovesxs/wandao/main/';
 const GITHUB_BLOB_BASE = 'https://github.com/tllovesxs/wandao/blob/main/';
 const NOTICE_CENTER_MANIFEST_URL = `${GITHUB_RAW_BASE}docs/tutorial-announcements.json`;
-const FLUXION_REGISTER_URL = 'https://fluxionai.space/register?source=github&campaign=wandao';
+const FLUXION_REGISTER_URL = 'https://cn.sidrune.ai/register?aff=CB78FVST8M7A&promo=WANNENGDAO';
 const FLUXION_EXPORT_SUCCESS_MESSAGE = '完成导出啦！送你一个 3 美元兑换码，用于 AI 辅助学习。';
 const FLUXION_REDEEM_MESSAGE = '兑换码：WANNENGDAO — 登录后在工作台「兑换」输入，即可获得 $3 API 额度。';
 const DEFAULT_BROWSER_DOWNLOAD_URL = 'https://www.google.com/chrome/';
@@ -69,13 +69,13 @@ const FALLBACK_NOTICE_CENTER = {
       id: 'fluxion-ai-sponsor',
       type: 'sponsor',
       pinned: false,
-      title: 'Fluxion AI · 为 AI 辅助学习提供支持',
+      title: 'Sidrune AI · 为 AI 辅助学习提供支持',
       summary: '统一 API 接入和管理全球主流 AI 模型，支持多线路调度、用量与费用集中管理。',
       date: '2026-08-30',
       badge: '赞助商',
       tags: ['赞助商', 'AI 辅助学习', 'API'],
       path: 'docs/announcements/fluxion-ai-sponsor.md',
-      body: '# Fluxion AI · 为 AI 辅助学习提供支持\n\n[![Fluxion AI：统一接入与管理全球主流 AI 模型；多线路动态路由、价格与用量透明。兑换码 WANNENGDAO 可获得 3 美元 API 额度](../images/fluxion-ai-sponsor-banner.png)](https://fluxionai.space/register?source=github&campaign=wandao)\n\n> 本区为赞助信息。万能导始终完全开源免费，AI 辅助学习不绑定任何模型或 API 服务。\n\n[**Fluxion AI**](https://fluxionai.space/register?source=github&campaign=wandao) 面向个人开发者、技术团队与企业，通过统一 API 接入全球主流 AI 模型，并以多线路调度提升可用性；模型质量、使用情况和费用可在一个平台集中管理。\n\n灵活的线路与计费方案带来更具竞争力的调用成本，实时价格和每笔消费均可查阅。\n\n## 兑换福利\n\n登录后在工作台「兑换」输入兑换码 `WANNENGDAO`，即可获得 $3 API 额度。\n\n[访问 Fluxion AI](https://fluxionai.space/register?source=github&campaign=wandao)'
+      body: '# Sidrune AI · 为 AI 辅助学习提供支持\n\n[![Sidrune AI：统一接入与管理全球主流 AI 模型；多线路动态路由、价格与用量透明。兑换码 WANNENGDAO 可获得 3 美元 API 额度](../images/sidrune-ai-sponsor-banner.png)](https://cn.sidrune.ai/register?aff=CB78FVST8M7A&promo=WANNENGDAO)\n\n> 本区为赞助信息。万能导始终完全开源免费，AI 辅助学习不绑定任何模型或 API 服务。\n\n[**Sidrune AI**](https://cn.sidrune.ai/register?aff=CB78FVST8M7A&promo=WANNENGDAO) 面向个人开发者、技术团队与企业，通过统一 API 接入全球主流 AI 模型，并以多线路调度提升可用性；模型质量、使用情况和费用可在一个平台集中管理。\n\n灵活的线路与计费方案带来更具竞争力的调用成本，实时价格和每笔消费均可查阅。\n\n## 兑换福利\n\n登录后在工作台「兑换」输入兑换码 `WANNENGDAO`，即可获得 $3 API 额度。\n\n[访问 Sidrune AI](https://cn.sidrune.ai/register?aff=CB78FVST8M7A&promo=WANNENGDAO)'
     }
   ]
 };

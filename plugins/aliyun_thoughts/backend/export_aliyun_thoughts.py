@@ -94,6 +94,10 @@ class ExportStopped(ExportError):
     pass
 
 
+class SourceDocumentNoBody(ExportError):
+    pass
+
+
 def default_data_dir() -> Path:
     data_dir = os.environ.get("WANDAO_DATA_DIR")
     if data_dir:
@@ -873,6 +877,30 @@ def fetch_current_user_id_rest(client: AliyunThoughtsRestClient, args: argparse.
     if not isinstance(data, dict) or not data.get("_id"):
         raise ExportError("Could not fetch current Aliyun Thoughts user id")
     return str(data["_id"])
+
+
+def document_content_source_counts(
+    client: AliyunThoughtsRestClient,
+    workspace_id: str,
+    document_id: str,
+) -> tuple[int, int]:
+    sections = client.get_json(
+        f"/api/workspaces/{workspace_id}/documents/{document_id}/sections"
+    )
+    versions = client.get_json(
+        f"/api/workspaces/{workspace_id}/documents/{document_id}/versions?pageSize=1"
+    )
+    section_rows = sections.get("result", []) if isinstance(sections, dict) else []
+    version_rows = versions.get("result", []) if isinstance(versions, dict) else []
+    return len(section_rows), len(version_rows)
+
+
+def missing_document_body_message(section_count: int, version_count: int) -> str | None:
+    if section_count or version_count:
+        return None
+    return (
+        "该文档页面当前没有正文内容，已跳过。"
+    )
 
 
 def parse_engineio_packets(body: str) -> list[str]:
@@ -1987,6 +2015,7 @@ def export_workspace(args: argparse.Namespace) -> dict[str, Any]:
         existing_docs = scan_exported_docs(output)
         doc_paths: dict[str, Path] = {}
         failures: list[dict[str, str]] = []
+        no_content_docs: list[dict[str, str]] = []
         image_failures: list[dict[str, Any]] = []
         image_success = 0
         api_exported = 0
@@ -2008,6 +2037,8 @@ def export_workspace(args: argparse.Namespace) -> dict[str, Any]:
                 "processedDocs": processed,
                 "exportedDocs": exported,
                 "skippedDocs": skipped,
+                "noContentCount": len(no_content_docs),
+                "noContentDocs": no_content_docs,
                 "stopped": stopped,
                 "completed": completed,
                 "apiExportedDocs": api_exported,
@@ -2071,6 +2102,22 @@ def export_workspace(args: argparse.Namespace) -> dict[str, Any]:
                             raise ExportError("Aliyun Thoughts edit API returned empty markdown")
                         api_exported += 1
                     except Exception as api_exc:
+                        if (
+                            isinstance(api_exc, ExportError)
+                            and str(api_exc) == "Aliyun Thoughts edit API returned empty markdown"
+                            and rest_client is not None
+                        ):
+                            try:
+                                section_count, version_count = document_content_source_counts(
+                                    rest_client,
+                                    workspace_id,
+                                    doc.id,
+                                )
+                            except Exception:
+                                section_count = version_count = -1
+                            body_message = missing_document_body_message(section_count, version_count)
+                            if body_message:
+                                raise SourceDocumentNoBody(body_message) from api_exc
                         dom_fallback += 1
                         emit(args, f"接口导出失败，回退浏览器渲染：{doc.title}：{api_exc}")
                         result = extract_document(ensure_cdp(), workspace_id, doc, args.render_timeout, args)
@@ -2121,6 +2168,27 @@ def export_workspace(args: argparse.Namespace) -> dict[str, Any]:
                 stopped = True
                 emit(args, "收到停止请求，当前文档未写入，正在结束。")
                 break
+            except SourceDocumentNoBody as exc:
+                skipped += 1
+                no_content_docs.append({
+                    "id": doc.id,
+                    "title": doc.title,
+                    "reason": str(exc),
+                    **direct_document_reference(document_url, document_id=doc.id),
+                })
+                if checkpoint:
+                    checkpoint.skip_item(
+                        item_key,
+                        str(exc),
+                    )
+                emit(
+                    args,
+                    f"跳过无正文文档：{doc.title}：{compact_error(exc, 240)}",
+                    event="document.export.skipped",
+                    level="warn",
+                    doc={"id": doc.id, "title": doc.title, "index": index, **direct_document_reference(document_url, document_id=doc.id)},
+                    reason=str(exc),
+                )
             except Exception as exc:
                 if checkpoint:
                     checkpoint.fail_item(item_key, str(exc))
@@ -2145,6 +2213,7 @@ def export_workspace(args: argparse.Namespace) -> dict[str, Any]:
                     stats={
                         "exportedDocs": exported,
                         "skippedDocs": skipped,
+                        "noContentCount": len(no_content_docs),
                         "imageSuccess": image_success,
                         "failureCount": len(failures),
                         "imageFailureCount": sum(len(item["failures"]) for item in image_failures),
@@ -2175,6 +2244,7 @@ def export_workspace(args: argparse.Namespace) -> dict[str, Any]:
             stats={
                 "exportedDocs": exported,
                 "skippedDocs": skipped,
+                "noContentCount": len(no_content_docs),
                 "failureCount": len(failures),
                 "imageSuccess": image_success,
                 "imageFailureCount": report.get("imageFailureCount", 0),
@@ -2712,6 +2782,8 @@ def main(argv: list[str]) -> int:
             "totalDocs",
             "exportedDocs",
             "skippedDocs",
+            "noContentCount",
+            "noContentDocs",
             "apiExportedDocs",
             "domFallbackDocs",
             "requestCount",

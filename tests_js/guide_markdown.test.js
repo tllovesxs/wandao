@@ -168,8 +168,8 @@ test('sponsor notice keeps its tracked link and banner through Markdown renderin
     remoteImageAttribute: 'data-notice-image'
   });
 
-  assert.match(html, /<a[^>]*data-external-link="true"[^>]*href="https:\/\/fluxionai\.space\/register\?source=github(?:&amp;|&)campaign=wandao"/);
-  assert.match(html, /data-notice-image="https:\/\/raw\.githubusercontent\.com\/tllovesxs\/wandao\/main\/docs\/images\/fluxion-ai-sponsor-banner\.png"/);
+  assert.match(html, /<a[^>]*data-external-link="true"[^>]*href="https:\/\/cn\.sidrune\.ai\/register\?aff=CB78FVST8M7A(?:&amp;|&)promo=WANNENGDAO"/);
+  assert.match(html, /data-notice-image="https:\/\/raw\.githubusercontent\.com\/tllovesxs\/wandao\/main\/docs\/images\/sidrune-ai-sponsor-banner\.png"/);
   assert.match(html, /兑换码 <code>WANNENGDAO<\/code>/);
 });
 

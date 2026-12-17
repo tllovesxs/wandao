@@ -21,7 +21,7 @@ function sourceBetween(start, end, source = appSource) {
 test('export sponsor logs appear for completed exports and partial exports at or above 90%', () => {
   const logs = [];
   const context = {
-    FLUXION_REGISTER_URL: 'https://fluxionai.space/register?source=github&campaign=wandao',
+    FLUXION_REGISTER_URL: 'https://cn.sidrune.ai/register?aff=CB78FVST8M7A&promo=WANNENGDAO',
     FLUXION_EXPORT_SUCCESS_MESSAGE: '完成导出啦！送你一个 3 美元兑换码，用于 AI 辅助学习。',
     FLUXION_REDEEM_MESSAGE: '兑换码：WANNENGDAO — 登录后在工作台「兑换」输入，即可获得 $3 API 额度。',
     appendUserLog: (message, type, presentation) => logs.push({ message, type, presentation })
@@ -105,12 +105,13 @@ test('sponsor content is a dedicated notice category instead of a footer on ever
   assert.doesNotMatch(stylesSource, /\.notice-sponsor\s*\{/);
   assert.equal(sponsor?.type, 'sponsor');
   assert.equal(sponsor?.path, 'docs/announcements/fluxion-ai-sponsor.md');
-  assert.match(sponsorArticle, /Fluxion AI · 为 AI 辅助学习提供支持/);
-  assert.match(sponsorArticle, /fluxion-ai-sponsor-banner\.png/);
+  assert.match(sponsorArticle, /Sidrune AI · 为 AI 辅助学习提供支持/);
+  assert.match(sponsorArticle, /sidrune-ai-sponsor-banner\.png/);
   assert.match(sponsorArticle, /WANNENGDAO/);
   assert.match(appSource, /presentation === 'fluxion-register'/);
   assert.match(appSource, /presentation === 'fluxion-redeem'/);
   assert.match(appSource, /presentation === 'fluxion-export-success'/);
+  assert.match(appSource, /https:\/\/cn\.sidrune\.ai\/register\?aff=CB78FVST8M7A&promo=WANNENGDAO/);
   assert.match(stylesSource, /\.log-entry \.log-external-link\s*\{/);
 });
 

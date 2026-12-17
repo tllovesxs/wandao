@@ -31,10 +31,10 @@ class NoticeCenterTests(unittest.TestCase):
 
     def test_fluxion_sponsor_is_a_standalone_markdown_notice(self) -> None:
         sponsor = (REPO_ROOT / "docs" / "announcements" / "fluxion-ai-sponsor.md").read_text(encoding="utf-8")
-        self.assertIn("# Fluxion AI · 为 AI 辅助学习提供支持", sponsor)
-        self.assertIn("../images/fluxion-ai-sponsor-banner.png", sponsor)
+        self.assertIn("# Sidrune AI · 为 AI 辅助学习提供支持", sponsor)
+        self.assertIn("../images/sidrune-ai-sponsor-banner.png", sponsor)
         self.assertIn("WANNENGDAO", sponsor)
-        self.assertIn("https://fluxionai.space/register?source=github&campaign=wandao", sponsor)
+        self.assertIn("https://cn.sidrune.ai/register?aff=CB78FVST8M7A&promo=WANNENGDAO", sponsor)
 
     def test_ai_project_learning_tutorial_keeps_expected_structure_and_original_images(self) -> None:
         tutorial = (REPO_ROOT / "docs" / "tutorials" / "wandao-ai-project-learning.md").read_text(encoding="utf-8")

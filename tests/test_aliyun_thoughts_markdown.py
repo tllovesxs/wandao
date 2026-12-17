@@ -2,7 +2,14 @@ import unittest
 import tempfile
 from pathlib import Path
 
-from export_aliyun_thoughts import Node, build_paths, ensure_document_parent_dirs, slate_value_to_markdown
+from export_aliyun_thoughts import (
+    Node,
+    build_paths,
+    document_content_source_counts,
+    ensure_document_parent_dirs,
+    missing_document_body_message,
+    slate_value_to_markdown,
+)
 
 
 def text_node(text: str) -> dict:
@@ -14,6 +21,35 @@ def code_line(text: str) -> dict:
 
 
 class AliyunThoughtsMarkdownTests(unittest.TestCase):
+    def test_missing_document_body_is_reported_only_without_sections_or_versions(self) -> None:
+        self.assertEqual(missing_document_body_message(0, 0), "该文档页面当前没有正文内容，已跳过。")
+        self.assertIsNone(missing_document_body_message(1, 0))
+        self.assertIsNone(missing_document_body_message(0, 1))
+
+    def test_document_content_source_counts_checks_sections_and_versions(self) -> None:
+        class RestClient:
+            def __init__(self) -> None:
+                self.paths = []
+
+            def get_json(self, path: str) -> dict:
+                self.paths.append(path)
+                if path.endswith("/sections"):
+                    return {"result": []}
+                return {"result": []}
+
+        client = RestClient()
+
+        counts = document_content_source_counts(client, "workspace-1", "document-1")
+
+        self.assertEqual(counts, (0, 0))
+        self.assertEqual(
+            client.paths,
+            [
+                "/api/workspaces/workspace-1/documents/document-1/sections",
+                "/api/workspaces/workspace-1/documents/document-1/versions?pageSize=1",
+            ],
+        )
+
     def test_code_block_preserves_slate_line_boundaries(self) -> None:
         value = {
             "document": {
